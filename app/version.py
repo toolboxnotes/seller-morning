@@ -9,9 +9,9 @@
 """
 
 MAJOR = 1
-MINOR = 2
+MINOR = 3
 PATCH = 0
-RELEASED = "2026-11-06"
+RELEASED = "2026-12-03"
 
 __version__ = f"{MAJOR}.{MINOR}.{PATCH}"
 VERSION = __version__

@@ -75,6 +75,11 @@ def _d(v) -> Optional[date]:
 
 def _report(c, rtype: str, days: int, tag: str):
     import inventory as inv
+    import inv_flow
+    p = inv_flow._cached(tag)            # 오늘 이미 받은 같은 보고서(재고 흐름 점검 등)는 다시 받지 않음
+    if p:
+        print(f"   (오늘 받은 {p.name} 다시 사용)")
+        return inv.read_report(p)[1]
     end = datetime.now(timezone.utc) - timedelta(minutes=5)
     start = end - timedelta(days=days)
     p = c.report(rtype, start, end, save_as=f"{tag}_{date.today()}")

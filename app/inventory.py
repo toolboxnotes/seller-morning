@@ -671,10 +671,14 @@ def build_rows(al_rows: List[Dict], fba_rows: List[Dict]) -> List[Dict]:
             m["dos"] = round(m["available"] / (m["t30"] / 30), 1)
         else:
             m["dos"] = None
-        m["aged_181"] = sum(_num(_get(r, n)) for n in (
-            "inv-age-181-to-270-days", "inv-age-271-to-365-days", "inv-age-365-plus-days",
-            "inv-age-181-to-330-days", "inv-age-331-to-365-days"))
-        m["aged_365"] = _num(_get(r, "inv-age-365-plus-days"))
+        # 재고 기간: 보고서마다 구간 열이 달라 한 가지 구간만 씀(181~270+271~365 또는 181~330+331~365, 365일 초과는 366~455+456 이상)
+        if _get(r, "inv-age-181-to-270-days") is not None or _get(r, "inv-age-271-to-365-days") is not None:
+            mid = _num(_get(r, "inv-age-181-to-270-days")) + _num(_get(r, "inv-age-271-to-365-days"))
+        else:
+            mid = _num(_get(r, "inv-age-181-to-330-days")) + _num(_get(r, "inv-age-331-to-365-days"))
+        m["aged_365"] = sum(_num(_get(r, n)) for n in ("inv-age-366-to-455-days", "inv-age-456-plus-days", "inv-age-365-plus-days"))
+        m["aged_181"] = mid + m["aged_365"]
+        m["pending_removal"] = abs(_num(_get(r, "pending-removal-quantity")))
         m["excess"] = _num(_get(r, "estimated-excess-quantity"))
         m["storage_cost"] = _num(_get(r, "estimated-storage-cost-next-month"))
         m["recommended"] = _get(r, "recommended-action", default="")
@@ -737,9 +741,14 @@ def evaluate(items: List[Dict], scope: str) -> List[Dict]:
             add("중간", "장기 미판매", it, f"판매 가능 {avail:g}개, 최근 90일 판매 없음. ", "할인 프로모션, 광고 또는 재고 제거를 고려하세요. ")
 
         if it.get("aged_365", 0) > 0:
-            add("높음", "초장기 재고", it, f"{it['aged_365']:g}개가 재고 기간 365일 초과. ", "장기 보관료가 높으니 재고 정리 또는 제거를 권장합니다. ")
+            add("높음", "초장기 재고", it, f"{it['aged_365']:g}개가 재고 기간 365일 초과. ",
+                "장기 보관료가 높습니다. ‘자동 제거(폐기)’를 켜 두었다면 폐기될 수 있으니, 남길 상품은 할인·아웃렛 딜로 먼저 정리하세요. ")
         elif it.get("aged_181", 0) > 0:
             add("중간", "재고 기간 긴 편", it, f"{it['aged_181']:g}개가 재고 기간 초과: {AGED_DAYS_LABEL}. ", "보관료에 주의하고, 프로모션으로 정리를 고려하세요. ")
+
+        if it.get("pending_removal", 0) > 0:
+            add("중간", "제거·폐기 대기", it, f"{it['pending_removal']:g}개 제거 대기(제거 주문 진행 중). ",
+                "원하지 않으면 처리 전에 제거 주문을 취소하세요. 자세한 내용은 ‘재고 흐름 점검’. ")
 
         if it.get("unfulfillable", 0) > 0:
             add("중간", "판매 불가 재고", it, f"{it['unfulfillable']:g}개 판매 불가(파손 등). ", "제거 또는 폐기 주문을 생성하세요. ")

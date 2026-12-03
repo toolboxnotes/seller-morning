@@ -31,7 +31,7 @@ IS_WIN = sys.platform.startswith("win")
 IS_MAC = sys.platform == "darwin"
 SKIP_DIRS = {"raw", "debug", "data", "pages", "detail", "snapshots", "brand_analytics", "logs", "history", "rawt"}
 FOLDER_NAME = {"account_health": "계정 상태", "inventory": "재고", "orders": "주문", "business": "비즈니스", "ads": "광고",
-               "explore": "광고 탐색", "listing": "Listing", "daily": "오늘의 요약", "scan": "메뉴 스캔", "changes": "수정", "funnel": "퍼널", "buybox": "Buy Box", "finance": "재무·보상"}
+               "explore": "광고 탐색", "listing": "Listing", "daily": "오늘의 요약", "scan": "메뉴 스캔", "changes": "수정", "funnel": "퍼널", "buybox": "Buy Box", "finance": "재무·보상", "inv_flow": "재고 흐름"}
 FONT = "Malgun Gothic" if IS_WIN else ("Apple SD Gothic Neo" if IS_MAC else "Noto Sans CJK KR")
 MONO = FONT                          # 로그도 한글이 잘 보이는 일반 글꼴
 ICON_ICO = BASE / "assets" / "icon.ico"

@@ -129,8 +129,9 @@ STEPS: List[Tuple[str, str, Callable]] = [
     ("buybox", "Buy Box·합승 판매자 확인(SP-API)", lambda open_report=False: __import__("buybox").run(open_report=open_report)),
     ("funnel", "주간 ASIN 퍼널 진단", lambda open_report=False: __import__("funnel").run(open_report=open_report)),
     ("finance", "재무·보상 점검(주 1회)", lambda open_report=False: __import__("finance").run_weekly(open_report=open_report)),
+    ("inv_flow", "재고 흐름 점검(주 1회)", lambda open_report=False: __import__("inv_flow").run_weekly(open_report=open_report)),
 ]
-NEW_STEPS = ("action_items", "funnel", "buybox", "finance")          # 새로 생긴 항목은 한 번 자동으로 켬
+NEW_STEPS = ("action_items", "funnel", "buybox", "finance", "inv_flow")          # 새로 생긴 항목은 한 번 자동으로 켬
 DEFAULT = {"time": "08:10", "steps": [k for k, _, _ in STEPS]}
 
 
