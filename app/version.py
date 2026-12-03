@@ -10,7 +10,7 @@
 
 MAJOR = 1
 MINOR = 3
-PATCH = 0
+PATCH = 1
 RELEASED = "2026-12-03"
 
 __version__ = f"{MAJOR}.{MINOR}.{PATCH}"

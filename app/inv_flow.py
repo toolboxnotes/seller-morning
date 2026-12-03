@@ -218,6 +218,23 @@ def ledger_flow(ledger: List[Dict], today: date):
     return tot, by_sku, by_month, detail, gr, first
 
 
+SOURCES = (  # 제거 주문 출처(order-source) → 설명. 위에서부터 먼저 맞는 것
+    ("aged", "자동 · Amazon 장기 재고 제거"),
+    ("stranded", "자동 · 판매 중지(Stranded) 재고 제거"),
+    ("unfulfillable", "자동 · 판매 불가 재고 제거(내 설정)"),
+    ("manual", "직접 요청"),
+    ("seller-initiated", "직접 요청"),
+)
+
+
+def source_label(v: str) -> str:
+    s = str(v or "").lower()
+    for k, lab in SOURCES:
+        if k in s:
+            return lab
+    return "자동 · 기타" if ("auto" in s or "amazon" in s) else (str(v or "") or "알 수 없음")
+
+
 def removal_type(v: str) -> str:
     t = str(v or "").lower()
     if "dispos" in t:
@@ -240,7 +257,8 @@ def removals(orders: List[Dict], today: date) -> List[Dict]:
         out.append({
             "요청일": req.isoformat() if req else "", "최근 변경": upd.isoformat() if upd else "",
             "구분": removal_type(_g(r, "order-type")),
-            "자동 생성": "예(자동)" if any(k in src.lower() for k in ("auto", "amazon")) else ("" if not src else "아니오"),
+            "자동 생성": "예(자동)" if source_label(src).startswith("자동") else ("" if not src else "아니오"),
+            "출처 설명": source_label(src),
             "주문 출처": src, "상태": _g(r, "order-status"), "주문 ID": _g(r, "order-id"),
             "SKU": _g(r, "sku"), "FNSKU": _g(r, "fnsku"), "재고 상태": _g(r, "disposition"),
             "요청": _num(_g(r, "requested-quantity")), "취소": _num(_g(r, "cancelled-quantity")),
@@ -420,6 +438,29 @@ def analyze(data: Dict[str, List[Dict]], today: date) -> Dict:
         summary.append({"구분": "보상 받음(90일)", "최근 30일": "", "최근 90일": sum(r["수량"] for r in reimb if not r["사유"].startswith("보상 되돌림")),
                         "18개월": "", "설명": f"보상 금액 ${sum(r['금액($)'] for r in reimb):,.2f}(되돌림 포함 합계)"})
 
+    # 제거 주문 출처별(받은 기간 전체, 보통 18개월)
+    src_agg: Dict[Tuple[str, str], Dict] = {}
+    for r in rem:
+        k = (r["출처 설명"], r["구분"])
+        a = src_agg.setdefault(k, {"출처": k[0], "구분": k[1], "주문 수": set(), "요청": 0, "폐기됨": 0, "발송됨(청산·반송)": 0,
+                                    "처리 중": 0, "취소": 0, "그중 판매 가능 재고": 0, "수수료($)": 0.0, "기간": [None, None]})
+        a["주문 수"].add(r["주문 ID"])
+        for f in ("요청", "폐기됨", "처리 중", "취소"):
+            a[f] += r[f]
+        a["발송됨(청산·반송)"] += r["발송됨"]
+        if str(r["재고 상태"]).strip().upper() == SELLABLE:
+            a["그중 판매 가능 재고"] += r["폐기됨"] + r["발송됨"] + r["처리 중"]
+        a["수수료($)"] += r["수수료"]
+        d = r["_req"]
+        if d:
+            a["기간"][0] = d if not a["기간"][0] or d < a["기간"][0] else a["기간"][0]
+            a["기간"][1] = d if not a["기간"][1] or d > a["기간"][1] else a["기간"][1]
+    by_source = []
+    for a in sorted(src_agg.values(), key=lambda x: (-(x["폐기됨"] + x["발송됨(청산·반송)"] + x["처리 중"]))):
+        by_source.append({**{k: v for k, v in a.items() if k not in ("주문 수", "기간")}, "주문 수": len(a["주문 수"]),
+                          "수수료($)": round(a["수수료($)"], 2),
+                          "기간": f"{a['기간'][0]} ~ {a['기간'][1]}" if a["기간"][0] else ""})
+
     alerts = []
     if disp_sell30:
         alerts.append(("P1", "판매 가능 재고 폐기", f"최근 30일 판매 가능 상태 재고 {sum(r['폐기됨'] for r in disp_sell30):.0f}개 폐기 "
@@ -429,11 +470,20 @@ def analyze(data: Dict[str, List[Dict]], today: date) -> Dict:
         alerts.append(("P2", "최근 30일 폐기", f"{sum(r['폐기됨'] for r in disp30):.0f}개 · {len({r['SKU'] for r in disp30})}개 SKU "
                        f"· 수수료 ${sum(r['수수료'] for r in disp30):,.2f}", "‘제거·폐기 주문’ 시트"))
     if in_proc:
-        alerts.append(("P2", "진행 중인 제거·폐기 주문", f"{len(in_proc)}줄 · 처리 중 {sum(r['처리 중'] for r in in_proc):.0f}개 "
+        alerts.append(("P2", "진행 중인 제거·폐기 주문", f"{len({r['주문 ID'] for r in in_proc})}건({len(in_proc)}줄, "
+                       f"{', '.join(sorted({r['구분'] for r in in_proc}))}) · 처리 중 {sum(r['처리 중'] for r in in_proc):.0f}개 "
                        f"({', '.join(sorted({r['SKU'] for r in in_proc})[:5])})",
                        "원하지 않으면 Seller Central → 재고 관리 → 제거 주문에서 취소(처리 전일 때만)"))
+    auto_sell = [r for r in rem if r["자동 생성"].startswith("예") and r["구분"] == "폐기" and within(r["_upd"], 180)
+                 and str(r["재고 상태"]).strip().upper() == SELLABLE and r["폐기됨"] > 0]
+    if auto_sell:
+        alerts.append(("P2", "판매 가능 재고가 자동 폐기됨(180일)",
+                       f"{sum(r['폐기됨'] for r in auto_sell):.0f}개 · {', '.join(sorted({r['출처 설명'] for r in auto_sell}))} "
+                       f"({', '.join(sorted({r['SKU'] for r in auto_sell})[:5])})",
+                       "판매 중지(Stranded) 상품은 리스팅을 고치면 다시 팔 수 있습니다. 자동 폐기를 원하지 않으면 "
+                       "설정(⚙) → Fulfillment by Amazon → 자동 제거 설정을 ‘반송’으로 바꾸거나 끄세요."))
     if auto90:
-        alerts.append(("P2", "자동 생성 제거 주문(90일)", f"{len(auto90)}줄 · {', '.join(sorted({r['구분'] for r in auto90}))}",
+        alerts.append(("P2", "자동 생성 제거 주문(90일)", f"{len(auto90)}줄 · {', '.join(sorted({r['출처 설명'] + ' ' + r['구분'] for r in auto90}))}",
                        "자동 제거 설정 때문에 생긴 주문입니다. 설정을 유지할지 확인하세요."))
     if over365 or pend:
         alerts.append(("P2", "폐기·제거 대상일 수 있는 재고", f"365일 초과 {over365:.0f}개 · 제거 대기 {pend:.0f}개",
@@ -486,7 +536,7 @@ def analyze(data: Dict[str, List[Dict]], today: date) -> Dict:
     sku_rows = [{k: r.get(k, "") for k in scols} for r in sku_rows]
 
     strip = lambda rows: [{k: v for k, v in r.items() if not k.startswith("_")} for r in rows]
-    return {"kpis": kpis, "alerts": alerts, "summary": summary, "months": month_rows, "skus": sku_rows,
+    return {"kpis": kpis, "alerts": alerts, "summary": summary, "by_source": by_source, "months": month_rows, "skus": sku_rows,
             "detail": detail, "removals": strip(rem), "rship": rship, "returns": strip(ret), "gr": gr,
             "replacements": rep, "reimb": reimb, "risk": risk}
 
@@ -527,6 +577,19 @@ def write(out: Path, res: Dict, src: Dict, today: date) -> None:
         r += 1
         for i, h in enumerate(heads, 1):
             ws.cell(r, i, row.get(h, "")).font = Font(name=F, bold=(h == "구분" and row["구분"] == "고객 출고(판매)"))
+    if res.get("by_source"):
+        r += 2
+        ws.cell(r, 1, "제거·폐기 주문 출처별(받은 기간 전체)").font = Font(name=F, size=12, bold=True, color="1F3864")
+        hs = list(res["by_source"][0].keys())
+        r += 1
+        for i, h in enumerate(hs, 1):
+            c = ws.cell(r, i, h)
+            c.font = Font(name=F, bold=True)
+            c.fill = PatternFill("solid", fgColor="DCE6F1")
+        for row in res["by_source"]:
+            r += 1
+            for i, h in enumerate(hs, 1):
+                ws.cell(r, i, row.get(h, "")).font = Font(name=F)
     r += 2
     ws.cell(r, 1, "주요 숫자").font = Font(name=F, size=12, bold=True, color="1F3864")
     for k, v in res["kpis"].items():
@@ -564,7 +627,9 @@ def write(out: Path, res: Dict, src: Dict, today: date) -> None:
         "",
         "자동 제거(폐기) 설정은 API로 읽을 수 없습니다. Seller Central → 설정(⚙) → Fulfillment by Amazon → "
         "‘Automated long-term storage removals’ · ‘Automated unfulfillable removals’에서 확인하세요.",
-        "자동 설정으로 생긴 제거 주문은 ‘제거·폐기 주문’ 시트의 ‘자동 생성’·‘주문 출처’ 열로 구분합니다(Amazon 보고서 값 그대로 표시).",
+        "제거 주문 출처(order-source): Seller-initiated Manual Removal = 직접 요청 · Automated Stranded Removal System = 판매 중지 재고 자동 제거 · "
+        "Seller-configured Automated Unfulfillable Removal System = 내가 설정한 판매 불가 재고 자동 제거 · "
+        "Amazon-initiated Automated Aged fulfillable Removal System = Amazon의 장기 재고 자동 제거. ‘제거·폐기 주문’ 시트의 ‘출처 설명’ 열.",
         "재고 원장의 제거(VendorReturns)에는 폐기인지 반송인지 표시가 없어, 구분은 제거 주문 보고서로 합니다.",
         "2차 판매(Grade and Resell): 반품 상품이 amzn.gr. 로 시작하는 SKU로 옮겨진 뒤(조정 3·4) 중고로 팔린 기록입니다.",
         "분실·파손 보상 신청은 ‘재무·보상 점검’에서 합니다.",

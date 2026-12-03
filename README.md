@@ -1,10 +1,10 @@
 # SellerMorning — Amazon Seller Central 도우미 (로컬 RPA)
 
-현재 버전: **v1.3.0** (2026-12-03) (버전 번호 규칙·기록은 맨 아래 ‘버전 기록’)
+현재 버전: **v1.3.1** (2026-12-03) (버전 번호 규칙·기록은 맨 아래 ‘버전 기록’)
 
 ## 다운로드
 
-**[최신 버전 다운로드 (SellerMorning.zip)](https://github.com/toolboxnotes/seller-morning/releases/latest/download/SellerMorning.zip)** — 지금 최신은 **v1.3.0**([릴리스 노트](https://github.com/toolboxnotes/seller-morning/releases/latest)). 링크는 항상 최신 버전 파일입니다. 특정 버전이 필요하면 [Releases](https://github.com/toolboxnotes/seller-morning/releases)에서 `SellerMorning_v버전_날짜.zip`을 받습니다. 압축을 푼 뒤 아래 순서로 설치합니다.
+**[최신 버전 다운로드 (SellerMorning.zip)](https://github.com/toolboxnotes/seller-morning/releases/latest/download/SellerMorning.zip)** — 지금 최신은 **v1.3.1**([릴리스 노트](https://github.com/toolboxnotes/seller-morning/releases/latest)). 링크는 항상 최신 버전 파일입니다. 특정 버전이 필요하면 [Releases](https://github.com/toolboxnotes/seller-morning/releases)에서 `SellerMorning_v버전_날짜.zip`을 받습니다. 압축을 푼 뒤 아래 순서로 설치합니다.
 
 
 ## 관련 글 (Toolbox Notes 블로그)
@@ -248,10 +248,10 @@ API 원본 파일: `reports/api_raw/`.
 - 정상 고객 판매 말고 FBA 재고가 나가고 들어온 모든 경로를 최근 30일 · 90일 · 18개월로 정리(+ 늘어남, − 줄어듦)
 - **반품**: 판매 가능으로 돌아옴 / 판매 불가(고객 파손·불량) / 즉시 기부(재고로 안 들어옴) / 보상
 - **2차 판매(Grade and Resell)**: 반품 상품이 `amzn.gr.` SKU로 옮겨져 중고로 팔린 기록
-- **제거·폐기 주문**: 폐기 · 반송 · 청산, 요청·폐기·발송·처리 중 수량, 수수료, 자동 생성 여부(주문 출처) + 제거 배송(운송장)
+- **제거·폐기 주문**: 폐기 · 반송 · 청산, 요청·폐기·발송·처리 중 수량, 수수료, 출처(직접 요청 / 판매 중지 재고 자동 / 판매 불가 재고 자동(내 설정) / Amazon 장기 재고 자동)와 출처별 합계 + 제거 배송(운송장)
 - **창고 조정**: 분실 · 파손 · 찾음 · Amazon 폐기(D) · 재고 정정 · 판매 불가로 바뀜 · SKU 재정의, 입고 수량 정정(−), 교체 발송
 - **폐기 예정 가능**: 재고 기간 365일 초과 · 제거 대기 수량(자동 제거를 켜 두었다면 대상일 수 있음)
-- 알림: 판매 가능 재고 폐기(P1), 최근 30일 폐기 · 진행 중 제거 주문 · 자동 생성 제거 주문 · 365일 초과 재고(P2)
+- 알림: 판매 가능 재고 폐기(P1), 판매 가능 재고가 자동 폐기됨(180일) · 최근 30일 폐기 · 진행 중 제거 주문 · 자동 생성 제거 주문 · 365일 초과 재고(P2)
 - 시트: 요약 · 월별 추이 · SKU별(90일) · 제거·폐기 주문 · 제거 배송 · 폐기 예정 가능 · 반품 상세 · 2차 판매 · 창고 조정·기타 상세 · 교체 발송 · 보상 · 설명
 - ‘자동 제거(폐기)’ 설정 자체는 API로 읽을 수 없음(Seller Central → 설정 → Fulfillment by Amazon에서 확인). 같은 날 받은 보고서는 재무·보상 점검과 함께 다시 씀
 - 권한: Amazon Fulfillment 역할
@@ -441,6 +441,7 @@ with open_session() as page:
 
 | 버전 | 날짜 | 내용 |
 |---|---|---|
+| 1.3.1 | 2026-12-03 | 재고 흐름 점검: 제거 주문 출처를 직접 요청·판매 중지 재고 자동·판매 불가 재고 자동(내 설정)·Amazon 장기 재고 자동으로 구분, 출처별 합계 표, ‘판매 가능 재고가 자동 폐기됨’ 알림 추가 |
 | 1.3.0 | 2026-12-03 | **재고 흐름 점검** 추가(반품·2차 판매·제거·폐기·창고 조정·교체·보상). FBA 재고의 365일 초과 수량이 0으로 나오던 문제·181일 이상이 두 번 더해지던 문제 수정(보고서 열 이름 변경 대응), 제거 대기 알림 추가 |
 | 1.2.0 | 2026-11-06 | 프로그램 이름을 **SellerMorning**으로 변경(창 제목·바로가기·알림·패키지 이름). 설정·로그인·비밀값 폴더(`AmazonAIProject`)는 그대로라 다시 설정할 필요 없음 |
 | 1.1.0 | 2026-11-05 | 버전별 패키지 관리(`release.bat` · Mac `release.command`): 만들기 · 목록 · 예전 버전으로 되돌리기 |
